@@ -85,6 +85,7 @@
 
     <!-- Usage wave card (UsageWaveView). -->
     <string name="dashboard_wave_resets_in">Reset time</string>
+    <string name="usage_waiting_for_refresh">Awaiting refresh</string>
     <string name="dashboard_wave_description">%1$s, %2$d percent. %3$s</string>
     <string name="dashboard_wave_accelerated">Accelerated usage warning</string>
 

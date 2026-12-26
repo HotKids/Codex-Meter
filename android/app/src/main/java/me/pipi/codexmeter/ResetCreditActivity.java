@@ -99,13 +99,13 @@ public final class ResetCreditActivity extends AppCompatActivity {
         List<RateLimitResetCredit> availableCredits = snapshot == null
                 ? Collections.emptyList()
                 : snapshot.availableCreditsByExpiry(now);
-        long nextExpiry = snapshot == null ? 0L : snapshot.nextExpiryMillis(now);
+        RateLimitResetCredit next = availableCredits.isEmpty() ? null : availableCredits.get(0);
 
         this.content.addView(Ui.separator(this,
                 getString(R.string.alerts_reset_credits_section_available)));
         RoundedLinearLayout summaryCard = Ui.seslRowCard(this, this.dark);
         summaryCard.addView(Ui.actionRow(this, availableResetsLabel(this, available),
-                summaryText(available, nextExpiry, now), R.drawable.ic_ms_restart_alt, null));
+                summaryText(available, next, now), R.drawable.ic_ms_restart_alt, null));
         this.content.addView(summaryCard);
 
         this.content.addView(Ui.separator(this,
@@ -118,10 +118,13 @@ public final class ResetCreditActivity extends AppCompatActivity {
         addUseButton(available);
     }
 
-    private String summaryText(int available, long nextExpiry, long now) {
-        if (nextExpiry > 0L) {
+    private String summaryText(int available, RateLimitResetCredit next, long now) {
+        if (next != null && next.expiresAtMillis > 0L) {
             return getString(R.string.alerts_reset_credits_next_expires,
-                    expiryText(this, nextExpiry, now));
+                    expiryText(this, next.expiresAtMillis, now));
+        }
+        if (next != null && !next.id.isEmpty()) {
+            return getString(R.string.alerts_reset_credit_expiration_unavailable);
         }
         if (available > 0) {
             return getString(R.string.alerts_reset_credits_openai_chooses);
@@ -235,9 +238,16 @@ public final class ResetCreditActivity extends AppCompatActivity {
     }
 
     private void confirmUse() {
+        ResetCreditsSnapshot snapshot = AppPreferences.loadResetCredits(this);
+        RateLimitResetCredit next = snapshot == null ? null
+                : snapshot.nextExpiringAvailable(System.currentTimeMillis());
+        int message = next == null || next.id.isEmpty()
+                ? R.string.alerts_reset_credits_confirm_server
+                : next.expiresAtMillis > 0L ? R.string.alerts_reset_credits_confirm_message
+                : R.string.alerts_reset_credits_confirm_undated;
         new AlertDialog.Builder(this)
                 .setTitle(R.string.alerts_reset_credits_confirm_title)
-                .setMessage(R.string.alerts_reset_credits_confirm_message)
+                .setMessage(message)
                 .setNegativeButton(R.string.alerts_cancel, null)
                 .setPositiveButton(R.string.alerts_reset_credits_use_one,
                         (dialog, which) -> consume())

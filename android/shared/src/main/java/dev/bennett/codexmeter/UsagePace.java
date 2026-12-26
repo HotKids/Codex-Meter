@@ -93,6 +93,19 @@ public final class UsagePace {
                 baseline.observedDurationMillis, window.usedPercent);
     }
 
+    /** Interpolate from the last observation to exhaustion, even if the plot ends at reset. */
+    public static double projectedUsedPercent(Assessment assessment, long fromMillis,
+            double fromPercent, long atMillis) {
+        double start = Math.max(0d, Math.min(100d, fromPercent));
+        if (assessment == null || !assessment.available || atMillis <= fromMillis) {
+            return start;
+        }
+        long toExhaustion = assessment.estimatedExhaustionAtMillis - fromMillis;
+        if (toExhaustion <= 0L) return 100d;
+        double ratio = (atMillis - fromMillis) / (double) toExhaustion;
+        return Math.min(100d, start + (100d - start) * ratio);
+    }
+
     public static int mostAcceleratedWindow(UsageSnapshot snapshot, long nowMillis,
             String sensitivity) {
         if (snapshot == null || !warningsEnabled(sensitivity)) return WINDOW_NONE;

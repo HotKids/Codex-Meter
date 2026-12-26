@@ -10,6 +10,7 @@
     <string name="widget_editor_weekly_limit">Weekly limit</string>
     <string name="widget_editor_five_hour_summary_dial">5h session usage</string>
     <string name="widget_editor_weekly_summary_dial">Weekly usage</string>
+    <string name="widget_editor_monthly_summary_dial">Monthly usage</string>
     <string name="widget_editor_reset_summary_dial">Countdown to the next usage-limit reset</string>
     <string name="widget_editor_reset_summary_card">Countdown to the next usage-limit reset and available reset credits</string>
     <string name="widget_editor_reset_time">Reset time</string>

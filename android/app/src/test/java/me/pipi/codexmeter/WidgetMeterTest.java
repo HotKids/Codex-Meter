@@ -1,5 +1,6 @@
 package me.pipi.codexmeter;
 
+import dev.bennett.codexmeter.DashboardSections;
 import dev.bennett.codexmeter.UsageLimit;
 import dev.bennett.codexmeter.UsageCredits;
 import dev.bennett.codexmeter.UsageSnapshot;
@@ -36,6 +37,20 @@ public class WidgetMeterTest {
                 assertEquals(0, meter.progress);
             }
         }
+    }
+
+    @Test
+    public void expiredCacheHidesOnlyTheAffectedWindowAndKeepsItsNavigationTarget() {
+        UsageSnapshot snapshot = snapshot(new UsageWindow(99, 18000, 60, 0),
+                new UsageWindow(23, 604800, 0, 0), null, Collections.emptyList());
+        UsageCardState state = new UsageCardState(true, snapshot, null, "",
+                snapshot.fetchedAtMillis + 60_000);
+        WidgetMeter expired = meter(WidgetMeters.FIVE_HOUR, WidgetOptions.defaults(), state);
+        assertNull(expired.window);
+        assertEquals("—", expired.value);
+        assertEquals(0, expired.progress);
+        assertEquals(DashboardSections.FIVE_HOUR, expired.dashboardSection);
+        assertEquals("77%", meter(WidgetMeters.WEEKLY, WidgetOptions.defaults(), state).value);
     }
 
     @Test

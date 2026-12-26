@@ -166,6 +166,16 @@ public class NowBarManagerTextTest {
     }
 
     @Test
+    public void followedMetersDoNotRepeatLastPeriodsPercentageInTheNotification() throws Exception {
+        saveWidgetAsUser(42, WidgetOptions.defaults().withVisibleMeters("five_hour,weekly"));
+        UsageSnapshot usage = new UsageSnapshot("plus", true, false, window(99, 18000, 60),
+                window(20, 604800, 3600), System.currentTimeMillis() - 120_000L);
+        Object selected = content(usage, false);
+        assertEquals("会话：— · 每周：80%", text(selected, "windowText"));
+        assertEquals(80, value(selected, "remaining"));
+    }
+
+    @Test
     public void secondLineFollowsTheSavedWidgetSelectionAndOrder() throws Exception {
         saveWidgetAsUser(42, WidgetOptions.defaults().withVisibleMeters("weekly,next_reset"));
         UsageSnapshot usage = snapshot(window(40, 18000L, 7200L),
@@ -320,11 +330,15 @@ public class NowBarManagerTextTest {
     }
 
     private static Object content(UsageSnapshot snapshot) throws Exception {
+        return content(snapshot, true);
+    }
+
+    private static Object content(UsageSnapshot snapshot, boolean preview) throws Exception {
         Class<?> type = Class.forName(NowBarManager.class.getName() + "$MonitorContent");
         Constructor<?> constructor = type.getDeclaredConstructor(Context.class,
                 UsageSnapshot.class, boolean.class);
         constructor.setAccessible(true);
-        return constructor.newInstance(RuntimeEnvironment.getApplication(), snapshot, true);
+        return constructor.newInstance(RuntimeEnvironment.getApplication(), snapshot, preview);
     }
 
     private static String text(Object content, String name) throws Exception {

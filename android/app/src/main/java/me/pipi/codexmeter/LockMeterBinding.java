@@ -18,13 +18,13 @@ final class LockMeterBinding {
         final String label;
         /** Remaining percent clamped to 0-100, or -1 when the window is unknown. */
         final int remaining;
-        final UsageWindow window;
+        final long resetAtMillis;
         final int iconRes;
 
-        Slot(String label, int remaining, UsageWindow window, int iconRes) {
+        Slot(String label, int remaining, long resetAtMillis, int iconRes) {
             this.label = label;
             this.remaining = remaining;
-            this.window = window;
+            this.resetAtMillis = resetAtMillis;
             this.iconRes = iconRes;
         }
     }
@@ -66,17 +66,11 @@ final class LockMeterBinding {
         if (usageKeys.isEmpty()) {
             usageKeys.add(WidgetMeters.FIVE_HOUR);
         }
-        Slot primary = slot(context, usageKeys.get(0), snapshot);
-        Slot secondary = usageKeys.size() > 1 ? slot(context, usageKeys.get(1), snapshot) : null;
+        long now = System.currentTimeMillis();
+        Slot primary = slot(context, usageKeys.get(0), snapshot, now);
+        Slot secondary = usageKeys.size() > 1
+                ? slot(context, usageKeys.get(1), snapshot, now) : null;
         return new LockMeterBinding(context, primary, secondary);
-    }
-
-    /** Remaining percent clamped to 0-100, or -1 when the window is unknown. */
-    static int remaining(UsageWindow window) {
-        if (window == null) {
-            return -1;
-        }
-        return Math.max(0, Math.min(100, window.remainingPercent()));
     }
 
     boolean singleMetric() {
@@ -91,14 +85,6 @@ final class LockMeterBinding {
         return secondary == null ? defaultSecondaryLabel : secondary.label;
     }
 
-    UsageWindow primaryWindow() {
-        return primary == null ? null : primary.window;
-    }
-
-    UsageWindow secondaryWindow() {
-        return secondary == null ? null : secondary.window;
-    }
-
     int primaryIconRes() {
         return primary == null ? R.drawable.ic_ms_schedule : primary.iconRes;
     }
@@ -107,17 +93,20 @@ final class LockMeterBinding {
         return secondary == null ? R.drawable.ic_ms_calendar_today : secondary.iconRes;
     }
 
-    private static Slot slot(Context context, String key, UsageSnapshot snapshot) {
+    static Slot slot(Context context, String key, UsageSnapshot snapshot, long now) {
+        long fetchedAt = snapshot == null ? 0L : snapshot.fetchedAtMillis;
+        UsageWindow window = PhoneUsageWindows.currentWindow(
+                WidgetMeters.meterWindow(key, snapshot), fetchedAt, now);
+        int remaining = window == null ? -1 : window.remainingPercent();
+        long resetAt = window == null ? 0L : window.effectiveResetAtMillis(fetchedAt);
         if (WidgetMeters.FIVE_HOUR.equals(key)) {
-            UsageWindow window = snapshot == null ? null : snapshot.fiveHour;
             return new Slot(context.getString(R.string.dashboard_lock_face_five_hour),
-                    remaining(window), window, R.drawable.ic_ms_schedule);
+                    remaining, resetAt, R.drawable.ic_ms_schedule);
         }
         if (WidgetMeters.WEEKLY.equals(key)) {
-            UsageWindow window = WidgetMeters.meterWindow(key, snapshot);
             String label = context.getString(WidgetMeters.weeklyMeterIsMonthly(snapshot)
                     ? R.string.dashboard_lock_face_monthly : R.string.dashboard_lock_face_weekly);
-            return new Slot(label, remaining(window), window, R.drawable.ic_ms_calendar_today);
+            return new Slot(label, remaining, resetAt, R.drawable.ic_ms_calendar_today);
         }
         throw new IllegalArgumentException("Unsupported lock widget meter: " + key);
     }

@@ -30,6 +30,34 @@ public class UsageChartColorTest {
     private static final int HEIGHT = 220;
 
     @Test
+    public void predictionClimbsTowardHalfUsedAtResetWhenExhaustionIsLater() {
+        Context context = new ContextThemeWrapper(RuntimeEnvironment.getApplication(),
+                R.style.AppTheme_MaterialYou);
+        long now = UsageCardFixtures.NOW;
+        UsageWindow window = UsageCardFixtures.window(20, 18_000, TimeUnit.HOURS.toMillis(3));
+        UsageHistory history = UsageHistory.empty(UsageHistory.FIVE_HOUR)
+                .append(new UsageWindow(10, 18_000, 0, window.resetAtEpochSeconds),
+                        now - TimeUnit.HOURS.toMillis(1))
+                .append(window, now);
+        UsageBurnChartView chart = new UsageBurnChartView(context);
+        chart.setData("5h", window, history, now,
+                UsagePace.assess(window, history, now, now, UsagePace.BALANCED));
+        chart.layout(0, 0, WIDTH, HEIGHT);
+        Bitmap bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        chart.draw(new Canvas(bitmap));
+        int projection = Ui.desaturatedAccent(context, false);
+        // The last few dashes should approach 50% (y = 115), not stay at 20% (y = 164).
+        int pixels = 0;
+        for (int x = 420; x < 460; x++) {
+            for (int y = 114; y < 126; y++) {
+                if (bitmap.getPixel(x, y) == projection) pixels++;
+            }
+        }
+        bitmap.recycle();
+        assertTrue("Missing projected burn near the reset", pixels >= 8);
+    }
+
+    @Test
     public void lightChartRestoresDynamicActualPaceProjectionAndTranslucentBudget() {
         assertChartRoles(false);
     }

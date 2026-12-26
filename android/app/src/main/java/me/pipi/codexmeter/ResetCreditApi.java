@@ -1,7 +1,5 @@
 package me.pipi.codexmeter;
 
-import dev.bennett.codexmeter.UsageSnapshot;
-
 import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
@@ -107,7 +105,7 @@ public final class ResetCreditApi {
                 return new ResetConsumeResult(ResetConsumeResult.NO_CREDIT, 0, "");
             }
 
-            byte[] payload = consumeRequestBody(credits, now);
+            byte[] payload = consumeRequestBody(credits, System.currentTimeMillis());
             session.requireCurrent();
             UsageApi.Response response = requestConsume(app, tokens, payload);
             session.requireCurrent();
@@ -124,21 +122,9 @@ public final class ResetCreditApi {
             JSONObject result = new JSONObject(response.body);
             String code = result.optString("code", "");
             int windowsReset = result.optInt("windows_reset", 0);
-            String refreshWarning = ResetConsumeResult.RESET.equals(code)
-                    ? reloadUsageAfterReset(app, session) : "";
-
-            try {
-                refreshAndCacheLocked(app, UsageApi.usableTokens(app, session), session);
-            } catch (CancellationException exception) {
-                throw exception;
-            } catch (Exception exception) {
-                session.commit(() -> AppPreferences
-                        .setResetCreditsError(app, UsageApi.safeMessage(app, exception)));
-            }
-            session.commit(() -> {
-                WidgetRenderer.updateAll(app);
-                notifyUpdated(app);
-            });
+            String refreshWarning = reloadAfterConsume(app, session,
+                    ResetConsumeResult.RESET.equals(code));
+            session.commit(() -> WidgetRenderer.updateAll(app));
             DiagnosticLog.info(app, "user", "reset_credit_use_finished",
                     "result", code,
                     "windows_reset", windowsReset,
@@ -167,27 +153,41 @@ public final class ResetCreditApi {
         return request.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /**
-     * Records the user-initiated reset, then reloads usage and its schedules. Returns a warning
-     * for the result message when the new usage values could not be loaded.
-     */
-    private static String reloadUsageAfterReset(Context app, UsageApi.Session session)
+    private static String reloadAfterConsume(Context app, UsageApi.Session session,
+            boolean applied) throws Exception {
+        UsageApi.RefreshResult result = applied ? reloadUsageAfterReset(app, session) : null;
+        if (result != null) {
+            session.commit(() -> RefreshScheduler.scheduleAtNextReset(app, result.snapshot));
+            if (result.creditsUpdated) {
+                return "";
+            }
+        }
+        // An unapplied reset or an incomplete usage refresh still needs a fresh inventory.
+        try {
+            refreshAndCacheLocked(app, UsageApi.usableTokens(app, session), session);
+        } catch (CancellationException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            session.commit(() -> {
+                AppPreferences.setResetCreditsError(app, UsageApi.safeMessage(app, exception));
+                notifyUpdated(app);
+            });
+        }
+        return applied && result == null ? app.getString(R.string.auth_reset_usage_reload_failed) : "";
+    }
+
+    private static UsageApi.RefreshResult reloadUsageAfterReset(Context app, UsageApi.Session session)
             throws Exception {
         session.commit(() -> ResetNotificationManager
                 .markUserReset(app, AppPreferences.loadSnapshot(app)));
         try {
-            UsageSnapshot snapshot = UsageApi.refreshAndCache(app, session);
-            session.commit(() -> {
-                RefreshScheduler.scheduleAtNextReset(app, snapshot);
-                ResetAlertScheduler.scheduleFromSnapshot(app, snapshot);
-            });
-            return "";
+            return UsageApi.refreshUsageAndCredits(app, session);
         } catch (CancellationException exception) {
             throw exception;
         } catch (Exception exception) {
             session.commit(() -> AppPreferences.setLastError(app,
                     UsageApi.safeMessage(app, exception), true));
-            return app.getString(R.string.auth_reset_usage_reload_failed);
+            return null;
         }
     }
 
@@ -230,8 +230,9 @@ public final class ResetCreditApi {
         try {
             context.sendBroadcast(new Intent(AppConstants.ACTION_RESET_CREDITS_UPDATED)
                     .setPackage(context.getPackageName()), AppConstants.INTERNAL_PERMISSION);
-        } catch (RuntimeException ignored) {
-            // Listeners reload the saved credits later; a failed hint is harmless.
+        } catch (RuntimeException exception) {
+            DiagnosticLog.error(context, "refresh", "reset_credit_update_broadcast_failed",
+                    exception);
         }
     }
 }

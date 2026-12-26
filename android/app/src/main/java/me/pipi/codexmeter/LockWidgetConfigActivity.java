@@ -1,7 +1,6 @@
 package me.pipi.codexmeter;
 
 import dev.bennett.codexmeter.UsageSnapshot;
-import dev.bennett.codexmeter.UsageWindow;
 import dev.bennett.codexmeter.WidgetMeters;
 
 import android.appwidget.AppWidgetManager;
@@ -285,17 +284,9 @@ public final class LockWidgetConfigActivity extends AppCompatActivity {
         return R.drawable.ic_ms_schedule;
     }
 
-    private static int previewRemaining(String key, UsageSnapshot snapshot, int fallback) {
-        if (WidgetMeters.FIVE_HOUR.equals(key) && snapshot != null && snapshot.fiveHour != null) {
-            return snapshot.fiveHour.remainingPercent();
-        }
-        if (WidgetMeters.WEEKLY.equals(key)) {
-            UsageWindow longWindow = WidgetMeters.meterWindow(key, snapshot);
-            if (longWindow != null) {
-                return longWindow.remainingPercent();
-            }
-        }
-        return fallback;
+    private int previewRemaining(String key, UsageSnapshot snapshot, int fallback) {
+        if (WidgetMeters.meterWindow(key, snapshot) == null) return fallback;
+        return LockMeterBinding.slot(this, key, snapshot, System.currentTimeMillis()).remaining;
     }
 
     private void save() {

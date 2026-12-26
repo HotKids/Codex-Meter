@@ -21,6 +21,7 @@ import android.content.Intent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.RemoteViews;
+import android.widget.TextView;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -61,6 +62,25 @@ public class WidgetModuleNavigationTest {
                 .reapply(context(), card);
         assertClickSection(card, R.id.md_panel_0, DashboardSections.FIVE_HOUR);
         assertClickSection(card, R.id.md_panel_2, DashboardSections.WEEKLY);
+    }
+
+    @Test
+    public void expiredUsageShowsNoPreviousPercentageAfterReapplyAndKeepsTapTargets() {
+        List<String> keys = UsageCardFixtures.keys(WidgetMeters.FIVE_HOUR, WidgetMeters.WEEKLY);
+        UsageCardState ready = state(window(HOUR), window(2 * HOUR), null);
+        UsageCardState afterReset = new UsageCardState(true, ready.snapshot, null, "",
+                ready.nowMillis + HOUR);
+        View card = card(170, ready, keys);
+        cardRemote(170, afterReset, keys).reapply(context(), card);
+        assertEquals("—", ((TextView) card.findViewById(R.id.md_value_0)).getText());
+        assertEquals("Awaiting refresh", ((TextView) card.findViewById(R.id.md_reset_0)).getText());
+        assertEquals("75%", ((TextView) card.findViewById(R.id.md_value_2)).getText());
+        assertClickSection(card, R.id.md_panel_0, DashboardSections.FIVE_HOUR);
+        assertRefresh(card, R.id.md_refresh_button);
+        View dials = apply(DialWidgetRenderer.build(context(), WIDGET_ID,
+                WidgetOptions.defaults(), keys, afterReset));
+        assertEquals("—", ((TextView) dials.findViewById(R.id.primary_samsung_value)).getText());
+        assertEquals("75%", ((TextView) dials.findViewById(R.id.secondary_samsung_value)).getText());
     }
 
     @Test

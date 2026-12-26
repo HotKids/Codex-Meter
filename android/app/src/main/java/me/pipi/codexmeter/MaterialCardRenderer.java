@@ -409,6 +409,7 @@ final class MaterialCardRenderer {
                 ? View.VISIBLE : View.GONE);
         String detail = stackedBalance ? value : reset
                 ? resources.getString(R.string.widget_material_reset_credits, state.availableCredits())
+                : meter.expired ? resources.getString(R.string.usage_waiting_for_refresh)
                 : resetText(window, resetAt);
         if (stackedBalance) {
             SpannableString amount = new SpannableString(detail);

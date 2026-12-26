@@ -203,6 +203,44 @@ public class WidgetConfigActivityTest {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN", shadows = DashboardWidgetNavigationTest.SignedInAccount.class)
+    public void monthlySlotLabelsMatchTheActualAccountOnCardsAndDials() throws Exception {
+        AppPreferences.saveSnapshot(app, new UsageSnapshot("free", true, false, null, null,
+                new UsageWindow(12, 2592000L, 86400L, 0), null, null, 0,
+                System.currentTimeMillis()));
+        saveSelection(WidgetMeters.WEEKLY, WidgetMeters.NEXT_RESET);
+        for (boolean dial : new boolean[] {false, true}) {
+            bindProvider(dial ? CodexDialWidget.class : CodexUsageWidget.class, dial ? 90 : 180);
+            WidgetConfigActivity activity = openEditor();
+            assertEquals(dial ? "每月用量" : "每月用量及重置时间",
+                    rowSummary(activity, 0).getText().toString());
+            RecyclerView list = findWindowList(activity.findViewById(android.R.id.content));
+            View row = list.findViewHolderForAdapterPosition(0).itemView;
+            assertNotNull(findText(row, "每月限额"));
+            assertEquals("每月限额", findToggle(row).getContentDescription());
+            assertEquals(WidgetMeters.WEEKLY, selection(activity).get(0));
+        }
+    }
+
+    @Test
+    public void editorDoesNotExposeLauncherActionsOnCardOrDialPreviews() {
+        for (boolean dial : new boolean[] {false, true}) {
+            bindProvider(dial ? CodexDialWidget.class : CodexUsageWidget.class, dial ? 90 : 180);
+            WidgetConfigActivity activity = openEditor();
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle();
+            View preview = activity.findViewById(R.id.widget_preview_container);
+            View meter = preview.findViewById(dial ? R.id.primary_section : R.id.md_panel_0);
+            View refresh = preview.findViewById(dial ? R.id.refresh_button : R.id.md_refresh_button);
+            assertNotNull(meter);
+            assertNotNull(refresh);
+            assertFalse(meter.isClickable());
+            assertFalse(meter.performClick());
+            assertFalse(refresh.isClickable());
+            assertFalse(refresh.performClick());
+        }
+    }
+
+    @Test
     public void weeklyOnlyWithoutSnapshotStillOffersAllFourMeters() throws Exception {
         saveSelection(WidgetMeters.WEEKLY);
         WidgetConfigActivity activity = openEditor();

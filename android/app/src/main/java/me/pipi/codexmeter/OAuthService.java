@@ -297,7 +297,10 @@ public final class OAuthService extends Service {
             return;
         } catch (Exception refreshError) {
             try {
-                session.commit(() -> AppPreferences.setLastError(this, cleanMessage(refreshError)));
+                session.commit(() -> {
+                    AppPreferences.setLastError(this, cleanMessage(refreshError));
+                    UsageApi.notifyUsageUpdated(this);
+                });
             } catch (CancellationException exception) {
                 return;
             } catch (Exception exception) {
@@ -308,7 +311,6 @@ public final class OAuthService extends Service {
             session.commit(() -> {
                 RefreshScheduler.schedulePeriodic(this);
                 safeWidgetUpdate();
-                broadcastUsageUpdated();
             });
         } catch (CancellationException exception) {
             // Sign-out owns the cleared account, even when its HTTP request finished late.
@@ -525,11 +527,6 @@ public final class OAuthService extends Service {
                 .putExtra(AppConstants.EXTRA_SUCCESS, success)
                 .putExtra(AppConstants.EXTRA_MESSAGE, message);
         sendBroadcast(intent, AppConstants.INTERNAL_PERMISSION);
-    }
-
-    private void broadcastUsageUpdated() {
-        sendBroadcast(new Intent(AppConstants.ACTION_USAGE_UPDATED).setPackage(getPackageName()),
-                AppConstants.INTERNAL_PERMISSION);
     }
 
     private void createChannel() {

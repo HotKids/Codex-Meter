@@ -52,8 +52,9 @@ public final class ResetAlertReceiver extends BroadcastReceiver {
         } else {
             usageWindow = snapshot.fiveHour;
         }
-        return usageWindow == null || usageWindow.resetAtMillis() <= 0
-                || Math.abs(usageWindow.resetAtMillis() - resetAtMillis)
-                        < RESET_MATCH_TOLERANCE_MS;
+        long currentReset = usageWindow == null ? 0L
+                : usageWindow.effectiveResetAtMillis(snapshot.fetchedAtMillis);
+        return currentReset <= 0L
+                || Math.abs(currentReset - resetAtMillis) < RESET_MATCH_TOLERANCE_MS;
     }
 }

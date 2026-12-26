@@ -1,5 +1,7 @@
 package me.pipi.codexmeter;
 
+import dev.bennett.codexmeter.UsageSnapshot;
+
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -14,12 +16,16 @@ public final class BootReceiver extends BroadcastReceiver {
             return;
         }
         DiagnosticLog.info(context, "process", "boot_receiver", "action", action);
-        if (WidgetRefreshStatus.clear(context)) {
+        UsageSnapshot snapshot = AppPreferences.loadSnapshot(context);
+        boolean expired = snapshot != null && PhoneUsageWindows.hasExpiredQuota(
+                snapshot, System.currentTimeMillis());
+        if (WidgetRefreshStatus.clear(context) || expired) {
             WidgetRenderer.updateAll(context);
         }
         RefreshScheduler.schedulePeriodic(context);
+        RefreshScheduler.scheduleAtNextReset(context, snapshot);
         ReleaseUpdateScheduler.ensureScheduled(context);
-        ResetAlertScheduler.scheduleFromSnapshot(context, AppPreferences.loadSnapshot(context));
+        ResetAlertScheduler.scheduleFromSnapshot(context, snapshot);
         ResetCreditExpiryScheduler.scheduleFromSnapshot(context,
                 AppPreferences.loadResetCredits(context));
         NowBarManager.restore(context);

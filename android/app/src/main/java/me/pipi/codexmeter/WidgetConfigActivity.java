@@ -231,7 +231,8 @@ public final class WidgetConfigActivity extends AppCompatActivity {
             return getString(R.string.widget_editor_five_hour_limit);
         }
         if (WidgetMeters.WEEKLY.equals(key)) {
-            return getString(R.string.widget_editor_weekly_limit);
+            return getString(WidgetMeters.weeklyMeterIsMonthly(snapshot)
+                    ? R.string.dashboard_section_monthly_title : R.string.widget_editor_weekly_limit);
         }
         if (WidgetOptions.USAGE_CREDITS.equals(key)) {
             return getString(R.string.widget_editor_remaining_credits);
@@ -246,6 +247,10 @@ public final class WidgetConfigActivity extends AppCompatActivity {
                     : R.string.dashboard_section_five_hour_summary);
         }
         if (WidgetMeters.WEEKLY.equals(key)) {
+            if (WidgetMeters.weeklyMeterIsMonthly(snapshot)) {
+                return getString(dial ? R.string.widget_editor_monthly_summary_dial
+                        : R.string.dashboard_section_monthly_summary);
+            }
             return getString(dial ? R.string.widget_editor_weekly_summary_dial
                     : R.string.dashboard_section_weekly_summary);
         }
@@ -604,6 +609,20 @@ public final class WidgetConfigActivity extends AppCompatActivity {
         return value > 0 ? value : fallback;
     }
 
+    // RemoteViews installs separate launcher actions on panels, status and refresh targets.
+    private static void removePreviewActions(View view) {
+        if (view.hasOnClickListeners()) {
+            view.setOnClickListener(null);
+        }
+        view.setClickable(false);
+        view.setFocusable(false);
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                removePreviewActions(group.getChildAt(i));
+            }
+        }
+    }
+
     /** Renders the real widget at its own size, scaled down to fit the preview pane. */
     private void renderPreview() {
         if (previewContainer == null || opacitySlider == null) {
@@ -621,14 +640,13 @@ public final class WidgetConfigActivity extends AppCompatActivity {
                 // Use the application inflater so AppCompat does not substitute its views;
                 // RemoteViews only accepts framework widgets.
                 View widget = remote.apply(getApplicationContext(), surface);
-                widget.setClickable(false);
+                removePreviewActions(widget);
                 FrameLayout.LayoutParams widgetParams = ColorOsWidgetAppearance.isStockLauncher(this)
                         ? new FrameLayout.LayoutParams(widget.getLayoutParams())
                         : new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT);
                 widgetParams.gravity = Gravity.CENTER;
                 surface.addView(widget, widgetParams);
-                surface.setOnClickListener(view -> { });
 
                 int width = Ui.dp(this, widthDp);
                 int height = Ui.dp(this, heightDp);

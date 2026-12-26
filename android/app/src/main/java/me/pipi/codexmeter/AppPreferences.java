@@ -31,6 +31,8 @@ public final class AppPreferences {
     private static final String KEY_HISTORY_FIVE_HOUR = "usage_history_five_hour";
     private static final String KEY_HISTORY_WEEKLY = "usage_history_weekly";
     private static final String KEY_HISTORY_MONTHLY = "usage_history_monthly";
+    private static final Object HISTORY_LOCK = new Object();
+    private static long historyGeneration;
 
     // Refresh settings.
     private static final String KEY_AUTOMATIC_REFRESH = "automatic_refresh";
@@ -150,14 +152,11 @@ public final class AppPreferences {
 
     /** Forgets all cached usage data and the state derived from it (signing out). */
     public static void clearSnapshot(Context context) {
-        prefs(context).edit()
+        clearUsageHistory(prefs(context).edit()
                 .remove(KEY_SNAPSHOT).remove(KEY_ERROR).remove(KEY_ERROR_AT)
                 .remove(KEY_ERROR_MANUAL)
                 .remove(KEY_RESET_CREDITS).remove(KEY_RESET_ERROR).remove(KEY_RESET_ERROR_AT)
-                .remove(KEY_HISTORY_FIVE_HOUR).remove(KEY_HISTORY_WEEKLY)
-                .remove(KEY_HISTORY_MONTHLY)
-                .remove(KEY_REFRESH_FAILURES)
-                .apply();
+                .remove(KEY_REFRESH_FAILURES));
         NowBarManager.stop(context);
         NowBarPreferences.clearSuppression(context);
         ResetNotificationManager.clearState(context);
@@ -232,25 +231,49 @@ public final class AppPreferences {
         }
     }
 
-    public static boolean saveUsageHistory(Context context, UsageHistory history) {
-        if (history == null) {
-            return false;
+    static long historyGeneration() {
+        synchronized (HISTORY_LOCK) {
+            return historyGeneration;
         }
+    }
+
+    public static boolean saveUsageHistory(Context context, UsageHistory history) {
+        return history != null && saveUsageHistory(context, historyGeneration(), history);
+    }
+
+    static boolean saveUsageHistory(Context context, long generation, UsageHistory... histories) {
         try {
-            return prefs(context).edit()
-                    .putString(historyKey(history.kind), history.toJson().toString())
-                    .commit();
-        } catch (Exception ignored) {
+            SharedPreferences.Editor editor = prefs(context).edit();
+            for (UsageHistory history : histories) {
+                if (history != null) {
+                    editor.putString(historyKey(history.kind), history.toJson().toString());
+                }
+            }
+            synchronized (HISTORY_LOCK) {
+                // A clear invalidates all windows prepared before it, without waiting for HTTP or JSON.
+                if (generation != historyGeneration) return false;
+                if (editor.commit()) return true;
+            }
+            DiagnosticLog.warn(context, "refresh", "usage_history_save_failed");
+            return false;
+        } catch (Exception exception) {
+            DiagnosticLog.error(context, "refresh", "usage_history_save_failed", exception);
             return false;
         }
     }
 
     public static void clearUsageHistory(Context context) {
-        prefs(context).edit()
-                .remove(KEY_HISTORY_FIVE_HOUR)
-                .remove(KEY_HISTORY_WEEKLY)
-                .remove(KEY_HISTORY_MONTHLY)
-                .apply();
+        clearUsageHistory(prefs(context).edit());
+    }
+
+    private static void clearUsageHistory(SharedPreferences.Editor editor) {
+        synchronized (HISTORY_LOCK) {
+            historyGeneration++;
+            editor.remove(KEY_HISTORY_FIVE_HOUR)
+                    .remove(KEY_HISTORY_WEEKLY)
+                    .remove(KEY_HISTORY_MONTHLY)
+                    .apply();
+        }
     }
 
     private static String historyKey(String kind) {

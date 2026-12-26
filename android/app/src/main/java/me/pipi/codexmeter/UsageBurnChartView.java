@@ -386,10 +386,13 @@ public final class UsageBurnChartView extends View {
     private void drawProjection(Canvas canvas, long startAt, long resetAt, float density,
             boolean dark) {
         UsageSample latest = samples.get(samples.size() - 1);
+        long endAt = Math.min(resetAt, pace.estimatedExhaustionAtMillis);
+        if (latest.usedPercent >= 100 || endAt <= latest.observedAtMillis) return;
         float fromX = plotX(latest.observedAtMillis, startAt, resetAt);
         float fromY = plotY(latest.usedPercent);
-        float toX = plotX(Math.min(resetAt, pace.estimatedExhaustionAtMillis), startAt, resetAt);
-        float toY = plotY(pace.estimatedExhaustionAtMillis <= resetAt ? 100 : latest.usedPercent);
+        float toX = plotX(endAt, startAt, resetAt);
+        float toY = plotY(UsagePace.projectedUsedPercent(pace, latest.observedAtMillis,
+                latest.usedPercent, endAt));
         paint.setColor(pace.accelerated ? Ui.warning(dark)
                 : Ui.desaturatedAccent(getContext(), dark));
         paint.setStrokeWidth(2f * density);
@@ -479,8 +482,8 @@ public final class UsageBurnChartView extends View {
         return plot.left + (float) ratio * (plot.right - plot.left);
     }
 
-    private float plotY(int usedPercent) {
-        return plot.bottom - Math.max(0, Math.min(100, usedPercent)) / 100f
+    private float plotY(double usedPercent) {
+        return plot.bottom - (float) Math.max(0, Math.min(100, usedPercent)) / 100f
                 * (plot.bottom - plot.top);
     }
 }

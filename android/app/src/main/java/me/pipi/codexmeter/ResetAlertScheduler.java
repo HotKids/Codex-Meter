@@ -37,12 +37,15 @@ public final class ResetAlertScheduler {
         }
         String metric = ResetAlertPreferences.getMetric(app);
         if (!ResetAlertPreferences.METRIC_WEEKLY.equals(metric)) {
-            scheduleWindow(app, snapshot.fiveHour, WINDOW_FIVE_HOUR, REQUEST_FIVE_HOUR);
+            scheduleWindow(app, snapshot.fiveHour, snapshot.fetchedAtMillis, WINDOW_FIVE_HOUR,
+                    REQUEST_FIVE_HOUR);
         }
         if (!ResetAlertPreferences.METRIC_FIVE_HOUR.equals(metric)) {
             // The monthly free-tier window rides on the same long-cadence metric as weekly.
-            scheduleWindow(app, snapshot.weekly, WINDOW_WEEKLY, REQUEST_WEEKLY);
-            scheduleWindow(app, snapshot.monthly, WINDOW_MONTHLY, REQUEST_MONTHLY);
+            scheduleWindow(app, snapshot.weekly, snapshot.fetchedAtMillis, WINDOW_WEEKLY,
+                    REQUEST_WEEKLY);
+            scheduleWindow(app, snapshot.monthly, snapshot.fetchedAtMillis, WINDOW_MONTHLY,
+                    REQUEST_MONTHLY);
         }
     }
 
@@ -85,18 +88,18 @@ public final class ResetAlertScheduler {
         }
     }
 
-    private static void scheduleWindow(Context context, UsageWindow window, String windowId,
-            int requestCode) {
-        if (window == null || window.resetAtMillis() <= System.currentTimeMillis()) {
+    private static void scheduleWindow(Context context, UsageWindow window, long fetchedAtMillis,
+            String windowId, int requestCode) {
+        long resetAt = window == null ? 0L : window.effectiveResetAtMillis(fetchedAtMillis);
+        if (resetAt <= System.currentTimeMillis()) {
             return;
         }
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) {
             return;
         }
-        long triggerAtMillis = window.resetAtMillis() + DELIVERY_GRACE_MS;
-        setWakeUpAlarm(alarmManager, triggerAtMillis,
-                pending(context, windowId, window.resetAtMillis(), requestCode));
+        setWakeUpAlarm(alarmManager, resetAt + DELIVERY_GRACE_MS,
+                pending(context, windowId, resetAt, requestCode));
     }
 
     private static PendingIntent pending(Context context, String windowId, long resetAtMillis,

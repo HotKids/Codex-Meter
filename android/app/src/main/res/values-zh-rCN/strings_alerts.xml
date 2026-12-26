@@ -74,7 +74,9 @@
     <string name="alerts_reset_credit_expiration_unavailable">暂无到期时间</string>
     <string name="alerts_reset_credits_use_one">使用重置额度</string>
     <string name="alerts_reset_credits_confirm_title">使用 Codex 重置额度？</string>
-    <string name="alerts_reset_credits_confirm_message">将使用最早到期的一次可用重置额度。此操作无法撤销。</string>
+    <string name="alerts_reset_credits_confirm_message">将优先使用已知最早到期的一次重置额度。此操作无法撤销。</string>
+    <string name="alerts_reset_credits_confirm_server">如无法指定重置额度，将由 OpenAI 选择一次可用额度。此操作无法撤销。</string>
+    <string name="alerts_reset_credits_confirm_undated">将使用一次可用的重置额度。此操作无法撤销。</string>
     <string name="alerts_reset_credits_applying">正在重置…</string>
     <string name="alerts_reset_credits_apply_failed">无法重置限额。</string>
 

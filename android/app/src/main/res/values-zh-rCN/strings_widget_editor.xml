@@ -9,6 +9,7 @@
     <string name="widget_editor_weekly_limit">每周限额</string>
     <string name="widget_editor_five_hour_summary_dial">5h 会话用量</string>
     <string name="widget_editor_weekly_summary_dial">每周用量</string>
+    <string name="widget_editor_monthly_summary_dial">每月用量</string>
     <string name="widget_editor_reset_summary_dial">下次限额重置倒计时</string>
     <string name="widget_editor_reset_summary_card">下次限额重置倒计时及可用重置额度</string>
     <string name="widget_editor_reset_time">重置时间</string>

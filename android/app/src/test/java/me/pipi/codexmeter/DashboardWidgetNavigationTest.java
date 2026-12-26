@@ -7,18 +7,22 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
+import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
 import androidx.core.widget.NestedScrollView;
 import dev.bennett.codexmeter.DashboardSections;
 import dev.bennett.codexmeter.UsageCredits;
 import dev.bennett.codexmeter.UsageSnapshot;
+import dev.bennett.codexmeter.UsageWindow;
 import java.util.Arrays;
 import java.lang.reflect.Field;
+import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -52,6 +56,50 @@ public class DashboardWidgetNavigationTest {
                 original.limitReached, original.fiveHour, original.weekly, original.monthly,
                 original.additionalLimits, new UsageCredits(true, false, "62437.29"),
                 original.resetCreditsAvailable, original.fetchedAtMillis));
+    }
+
+    @Test
+    public void openDashboardDropsExpiredValueWithoutHidingTheCard() {
+        long now = System.currentTimeMillis();
+        AppPreferences.saveSnapshot(app, new UsageSnapshot("plus", true, false,
+                new UsageWindow(99, 18000, 60, 0), null, now));
+        try (ActivityController<MainActivity> controller = launch(DashboardSections.FIVE_HOUR)) {
+            MainActivity activity = controller.get();
+            assertTrue(usageDescription(activity).contains(activity.getString(
+                    R.string.dashboard_wave_description, activity.getString(
+                            R.string.dashboard_section_five_hour_title), 1, "")));
+            // Advancing the looper alone does not advance the JVM wall clock.
+            AppPreferences.saveSnapshot(app, new UsageSnapshot("plus", true, false,
+                    new UsageWindow(99, 18000, 60, 0), null, now - 61_000));
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(61, TimeUnit.SECONDS);
+            assertTrue(usageDescription(activity).contains(
+                    activity.getString(R.string.usage_waiting_for_refresh)));
+            assertTrue(usageDescription(activity).contains(activity.getString(
+                    R.string.dashboard_section_five_hour_title)));
+        }
+    }
+
+    private static String usageDescription(MainActivity activity) {
+        ViewGroup card = activity.findViewById(R.id.dashboard_content)
+                .findViewWithTag(DashboardSections.FIVE_HOUR);
+        return card.getChildAt(0).getContentDescription().toString();
+    }
+
+    @Test
+    public void launchingWithRecentlyExpiredDataHonorsRefreshOnLaunch() {
+        long fetched = System.currentTimeMillis() - 90_000;
+        AppPreferences.saveSnapshot(app, new UsageSnapshot("plus", true, false,
+                new UsageWindow(99, 18000, 60, 0), null, fetched));
+        JobScheduler jobs = app.getSystemService(JobScheduler.class);
+        jobs.cancelAll();
+        try (ActivityController<MainActivity> controller = launch(DashboardSections.FIVE_HOUR)) {
+            assertTrue(usageDescription(controller.get()).contains(
+                    app.getString(R.string.usage_waiting_for_refresh)));
+            assertNull(jobs.getPendingJob(73101));
+            AppPreferences.setRefreshOnLaunch(app, true);
+            controller.pause().stop().restart().start().resume();
+            assertNotNull(jobs.getPendingJob(73101));
+        }
     }
 
     @Test

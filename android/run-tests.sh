@@ -754,7 +754,7 @@ grep -q 'Color.rgb(230, 91, 23)' \
   "$ROOT/app/src/main/java/me/pipi/codexmeter/Ui.java"
 grep -q 'WARNING_WAVE_DURATION_MS = 950L' \
   "$ROOT/app/src/main/java/me/pipi/codexmeter/UsageWaveView.java"
-grep -q '" · " + pace' \
+grep -Fq 'canvas.drawText(pace, textStart, ESTIMATE_BASELINE_DP * density, pacePaint);' \
   "$ROOT/app/src/main/java/me/pipi/codexmeter/UsageWaveView.java"
 grep -q 'card.setMinimumHeight(Ui.dp(this, 103.0f))' \
   "$ROOT/app/src/main/java/me/pipi/codexmeter/MainActivity.java"

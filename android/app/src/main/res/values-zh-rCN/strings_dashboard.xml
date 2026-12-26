@@ -84,6 +84,7 @@
 
     <!-- 用量波浪卡片（UsageWaveView）。 -->
     <string name="dashboard_wave_resets_in">重置时间</string>
+    <string name="usage_waiting_for_refresh">待刷新</string>
     <string name="dashboard_wave_description">%1$s，剩余 %2$d%%。%3$s</string>
     <string name="dashboard_wave_accelerated">额度消耗过快提醒</string>
 

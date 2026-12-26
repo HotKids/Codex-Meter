@@ -90,7 +90,9 @@
     <string name="alerts_reset_credit_expiration_unavailable">Expiration unavailable</string>
     <string name="alerts_reset_credits_use_one">Use reset credit</string>
     <string name="alerts_reset_credits_confirm_title">Use one Codex reset?</string>
-    <string name="alerts_reset_credits_confirm_message">The available credit expiring soonest will be used. This cannot be undone.</string>
+    <string name="alerts_reset_credits_confirm_message">The credit with the earliest known expiration will be used first if available. This cannot be undone.</string>
+    <string name="alerts_reset_credits_confirm_server">If credit details are unavailable, OpenAI will choose one eligible reset credit. This cannot be undone.</string>
+    <string name="alerts_reset_credits_confirm_undated">One available reset credit will be used. This cannot be undone.</string>
     <string name="alerts_reset_credits_applying">Applying…</string>
     <string name="alerts_reset_credits_apply_failed">The reset could not be applied.</string>
 

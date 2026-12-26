@@ -32,6 +32,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.widget.NestedScrollView;
+import androidx.lifecycle.Lifecycle;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import dev.oneuiproject.oneui.layout.ToolbarLayout;
 import java.math.BigDecimal;
@@ -71,6 +72,7 @@ public final class MainActivity extends AppCompatActivity {
     private boolean launchReauthenticationRequested;
     private String lastLaunchedAuthUrl = "";
     private String pendingDashboardSection;
+    private final Runnable refreshDashboard = this::rebuild;
     private final ViewTreeObserver.OnGlobalLayoutListener dashboardNavigation =
             this::navigateToDashboardSection;
 
@@ -88,7 +90,7 @@ public final class MainActivity extends AppCompatActivity {
             } else if (AppConstants.ACTION_USAGE_UPDATED.equals(action)
                     || AppConstants.ACTION_RESET_CREDITS_UPDATED.equals(action)
                     || AppConstants.ACTION_RELEASES_UPDATED.equals(action)) {
-                rebuild();
+                requestDashboardRefresh();
             }
         }
     };
@@ -182,6 +184,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onStop() {
+        if (content != null) content.removeCallbacks(refreshDashboard);
         RefreshEngagement.onBackground(this);
         if (AppPreferences.getAutomaticRefresh(this)) {
             RefreshScheduler.schedulePeriodic(this);
@@ -250,10 +253,11 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshIfStaleOnLaunch() {
         UsageSnapshot snapshot = AppPreferences.loadSnapshot(this);
+        long now = System.currentTimeMillis();
         if (AppPreferences.getRefreshOnLaunch(this)
                 && (snapshot == null
-                        || System.currentTimeMillis() - snapshot.fetchedAtMillis
-                                > LAUNCH_REFRESH_AGE_MILLIS)) {
+                        || now - snapshot.fetchedAtMillis > LAUNCH_REFRESH_AGE_MILLIS
+                        || PhoneUsageWindows.hasExpiredQuota(snapshot, now))) {
             RefreshScheduler.scheduleImmediate(this);
         }
     }
@@ -332,6 +336,13 @@ public final class MainActivity extends AppCompatActivity {
     // Page assembly
     // -------------------------------------------------------------------------------------------
 
+    /** Collapse queued usage, credit and pull-completion events into one dashboard redraw. */
+    private void requestDashboardRefresh() {
+        if (content == null || !content.isAttachedToWindow()) return;
+        content.removeCallbacks(refreshDashboard);
+        content.post(refreshDashboard);
+    }
+
     /**
      * Rebuilds the page: update prompt, dashboard cards, then either the sign-in button
      * (signed out) or an empty-state hint (signed in with nothing to show).
@@ -340,6 +351,7 @@ public final class MainActivity extends AppCompatActivity {
         if (this.content == null) {
             return;
         }
+        content.removeCallbacks(refreshDashboard);
         this.content.removeAllViews();
         GitHubRelease update = UpdatePreferences.availableUpdate(this);
         if (update != null) {
@@ -462,6 +474,12 @@ public final class MainActivity extends AppCompatActivity {
         if (!signedIn) {
             return column;
         }
+        // Invalidate the displayed period even if the reset job is delayed or offline.
+        if (snapshot != null && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+            long now = System.currentTimeMillis();
+            long nextReset = snapshot.nextResetMillis(now);
+            if (nextReset > now) content.postDelayed(refreshDashboard, nextReset - now);
+        }
         List<String> available = availableSections(snapshot);
         // Successive meter cards alternate their wave phase.
         boolean inverted = false;
@@ -543,13 +561,15 @@ public final class MainActivity extends AppCompatActivity {
         card.setPadding(0, 0, 0, 0);
         card.setMinimumHeight(Ui.dp(this, 103.0f));
         long now = System.currentTimeMillis();
-        String reset = UsageFormat.reset(this, window, WidgetOptions.RESET_RELATIVE,
-                snapshot.fetchedAtMillis, now);
-        String countdown = UsageFormat.resetCountdown(this, window, snapshot.fetchedAtMillis, now);
-        UsagePace.Assessment pace = UsagePacePreferences.assess(this, snapshot, window, now);
+        UsageWindow current = PhoneUsageWindows.currentWindow(window, snapshot.fetchedAtMillis, now);
+        String reset = current == null ? getString(R.string.usage_waiting_for_refresh)
+                : UsageFormat.reset(this, current, WidgetOptions.RESET_RELATIVE,
+                        snapshot.fetchedAtMillis, now);
+        String countdown = UsageFormat.resetCountdown(this, current, snapshot.fetchedAtMillis, now);
+        UsagePace.Assessment pace = UsagePacePreferences.assess(this, snapshot, current, now);
         UsageWaveView wave = new UsageWaveView(this);
         wave.setUsage(label, reset, countdown, pace,
-                window.remainingPercent(),
+                current == null ? -1 : current.remainingPercent(),
                 window.windowSeconds >= DAY_SECONDS
                         ? R.drawable.ic_ms_calendar_month : R.drawable.ic_ms_schedule,
                 invertedWave);
@@ -904,7 +924,7 @@ public final class MainActivity extends AppCompatActivity {
                         return;
                     }
                     DiagnosticLog.info(app, "user", "manual_refresh_finished", "source", "pull");
-                    rebuild();
+                    requestDashboardRefresh();
                 });
             } catch (Exception e) {
                 if (e instanceof java.util.concurrent.CancellationException) {

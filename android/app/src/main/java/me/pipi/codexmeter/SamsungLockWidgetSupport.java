@@ -1,7 +1,7 @@
 package me.pipi.codexmeter;
 
 import dev.bennett.codexmeter.UsageSnapshot;
-import dev.bennett.codexmeter.UsageWindow;
+import dev.bennett.codexmeter.WidgetMeters;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
@@ -227,9 +227,9 @@ final class SamsungLockWidgetSupport {
         boolean fiveHour = metric == Metric.FIVE_HOUR;
         boolean monthly = metric == Metric.WEEKLY && snapshot != null
                 && snapshot.longWindowIsMonthly();
-        UsageWindow window = snapshot == null ? null
-                : fiveHour ? snapshot.fiveHour : snapshot.longWindow();
-        int value = LockMeterBinding.remaining(window);
+        String key = fiveHour ? WidgetMeters.FIVE_HOUR : WidgetMeters.WEEKLY;
+        int value = LockMeterBinding.slot(context, key, snapshot,
+                System.currentTimeMillis()).remaining;
         int[] size = grantedSize(manager, appWidgetId, Shape.SQUARE);
         RemoteViews views = new RemoteViews(context.getPackageName(),
                 R.layout.widget_lock_dial_single);
@@ -406,44 +406,27 @@ final class SamsungLockWidgetSupport {
 
     private static void applyCountdowns(RemoteViews views, Shape shape, Style style,
             LockWidgetOptions options, LockMeterBinding binding) {
-        UsageWindow primaryWindow = binding.primaryWindow();
-        UsageWindow secondaryWindow = binding.secondaryWindow();
+        long primaryReset = binding.showPrimary ? binding.primary.resetAtMillis : 0L;
+        long secondaryReset = binding.showSecondary ? binding.secondary.resetAtMillis : 0L;
         boolean perMeterCountdowns = style == Style.BARS
                 || (shape == Shape.WIDE && (style == Style.RINGS || style == Style.DIALS));
         if (perMeterCountdowns) {
             applyCountdown(views, R.id.lock_primary_countdown,
-                    options.showCountdown && binding.showPrimary, primaryWindow);
+                    options.showCountdown, primaryReset);
             applyCountdown(views, R.id.lock_secondary_countdown,
-                    options.showCountdown && binding.showSecondary, secondaryWindow);
+                    options.showCountdown, secondaryReset);
         } else {
-            UsageWindow window = binding.singleMetric()
-                    ? primaryWindow
-                    : earlierReset(primaryWindow, secondaryWindow);
-            applyCountdown(views, R.id.lock_countdown, options.showCountdown, window);
+            long nextReset = primaryReset == 0L ? secondaryReset : secondaryReset == 0L
+                    ? primaryReset : Math.min(primaryReset, secondaryReset);
+            applyCountdown(views, R.id.lock_countdown, options.showCountdown, nextReset);
         }
-    }
-
-    /** The window whose upcoming reset comes first, or {@code null} if neither has one. */
-    private static UsageWindow earlierReset(UsageWindow first, UsageWindow second) {
-        long now = System.currentTimeMillis();
-        long firstReset = first != null && first.showsResetCountdown()
-                ? first.resetAtMillis() : 0L;
-        long secondReset = second != null && second.showsResetCountdown()
-                ? second.resetAtMillis() : 0L;
-        boolean firstPending = firstReset > now;
-        boolean secondPending = secondReset > now;
-        if (firstPending && (!secondPending || firstReset <= secondReset)) {
-            return first;
-        }
-        return secondPending ? second : null;
     }
 
     /** Shows a live countdown chronometer to the window's reset, or hides the view. */
     private static void applyCountdown(RemoteViews views, int viewId, boolean enabled,
-            UsageWindow window) {
+            long resetAt) {
         long now = System.currentTimeMillis();
-        long resetAt = window == null ? 0L : window.resetAtMillis();
-        if (!enabled || window == null || !window.showsResetCountdown() || resetAt <= now) {
+        if (!enabled || resetAt <= now) {
             views.setViewVisibility(viewId, View.GONE);
             return;
         }

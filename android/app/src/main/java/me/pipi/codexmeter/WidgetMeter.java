@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 /** Selected phone meter data; the renderer chooses a dial, bar or numeric balance. */
 final class WidgetMeter {
     final UsageWindow window;
+    final boolean expired;
     final long resetAtMillis;
     final String title;
     final String value;
@@ -23,6 +24,7 @@ final class WidgetMeter {
 
     WidgetMeter(Context context, String key, WidgetOptions options, UsageCardState state) {
         title = title(context.getResources(), key, state.snapshot);
+        UsageWindow source = WidgetMeters.meterWindow(key, state.snapshot);
         if (WidgetMeters.NEXT_RESET.equals(key)) {
             icon = R.drawable.ic_ms_alarm;
             window = nextWindow(state);
@@ -45,14 +47,15 @@ final class WidgetMeter {
         } else {
             icon = WidgetMeters.WEEKLY.equals(key) ? R.drawable.ic_ms_calendar_today
                     : R.drawable.ic_ms_schedule;
-            window = WidgetMeters.meterWindow(key, state.snapshot);
+            window = PhoneUsageWindows.currentWindow(source, state.fetchedAtMillis(), state.nowMillis);
             resetAtMillis = resetAt(window, state.fetchedAtMillis());
             int percent = window == null ? -1 : window.remainingPercent();
             value = percent < 0 ? UsageCardFormat.MISSING
                     : percent + (options.showPercentSymbol ? "%" : "");
             progress = Math.max(0, percent);
         }
-        dashboardSection = dashboardSection(key, state.snapshot, window);
+        expired = source != null && window == null;
+        dashboardSection = dashboardSection(key, state.snapshot, expired ? source : window);
     }
 
     static String title(Resources resources, String key, UsageSnapshot snapshot) {

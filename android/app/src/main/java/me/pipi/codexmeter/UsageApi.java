@@ -3,6 +3,7 @@ package me.pipi.codexmeter;
 import dev.bennett.codexmeter.UsageSnapshot;
 
 import android.content.Context;
+import android.content.Intent;
 import android.os.SystemClock;
 import java.io.OutputStream;
 import java.net.CookieHandler;
@@ -97,13 +98,27 @@ public final class UsageApi {
     }
 
     static UsageSnapshot refreshAndCache(Context context, Session session) throws Exception {
+        return refreshUsageAndCredits(context, session).snapshot;
+    }
+
+    static final class RefreshResult {
+        final UsageSnapshot snapshot;
+        final boolean creditsUpdated;
+
+        RefreshResult(UsageSnapshot snapshot, boolean creditsUpdated) {
+            this.snapshot = snapshot;
+            this.creditsUpdated = creditsUpdated;
+        }
+    }
+
+    static RefreshResult refreshUsageAndCredits(Context context, Session session) throws Exception {
         long started = SystemClock.elapsedRealtime();
         DiagnosticLog.info(context, "refresh", "usage_refresh_started");
-        UsageSnapshot snapshot;
+        RefreshResult result;
         try {
             synchronized (NETWORK_LOCK) {
                 session.requireCurrent();
-                snapshot = refreshAndCacheLocked(context, session);
+                result = refreshAndCacheLocked(context, session);
             }
         } catch (CancellationException exception) {
             DiagnosticLog.info(context, "refresh", "usage_refresh_cancelled");
@@ -114,16 +129,17 @@ public final class UsageApi {
                     "duration_ms", SystemClock.elapsedRealtime() - started);
             throw exception;
         }
+        UsageSnapshot snapshot = result.snapshot;
         DiagnosticLog.info(context, "refresh", "usage_refresh_succeeded",
                 "duration_ms", SystemClock.elapsedRealtime() - started,
                 "five_hour", snapshot.fiveHour != null,
                 "weekly", snapshot.weekly != null,
                 "monthly", snapshot.monthly != null,
                 "additional_limits", snapshot.additionalLimits.size());
-        return snapshot;
+        return result;
     }
 
-    private static UsageSnapshot refreshAndCacheLocked(Context context, Session session)
+    private static RefreshResult refreshAndCacheLocked(Context context, Session session)
             throws Exception {
         installCookieManager();
         AuthTokens tokens = usableTokens(context, session);
@@ -150,6 +166,7 @@ public final class UsageApi {
             }
             AppPreferences.setReauthenticationRequired(context, false);
             UsageHistoryRecorder.record(context, snapshot);
+            notifyUsageUpdated(context);
             NowBarManager.onUsageUpdated(context, snapshot);
             ResetNotificationManager.onUsageUpdated(context, previous, snapshot);
             try {
@@ -158,12 +175,22 @@ public final class UsageApi {
                 DiagnosticLog.error(context, "scheduler", "reset_alert_schedule_failed", exception);
             }
         });
-        if (refreshResetCredits(context, snapshot, tokens, session)) {
+        boolean creditsUpdated = refreshResetCredits(context, snapshot, tokens, session);
+        if (creditsUpdated) {
             // Auxiliary authorization must recover before another expiry alert can fire.
             session.commit(() -> ResetNotificationManager
                     .onAuthenticationStateChanged(context, false));
         }
-        return snapshot;
+        return new RefreshResult(snapshot, creditsUpdated);
+    }
+
+    static void notifyUsageUpdated(Context context) {
+        try {
+            context.sendBroadcast(new Intent(AppConstants.ACTION_USAGE_UPDATED)
+                    .setPackage(context.getPackageName()), AppConstants.INTERNAL_PERMISSION);
+        } catch (RuntimeException exception) {
+            DiagnosticLog.error(context, "refresh", "usage_update_broadcast_failed", exception);
+        }
     }
 
     private static Exception usageFailure(Context context, Response response) {

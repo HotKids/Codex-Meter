@@ -7,10 +7,9 @@ import android.app.Application;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
 import android.widget.LinearLayout;
 import androidx.appcompat.view.ContextThemeWrapper;
+import androidx.core.graphics.ColorUtils;
 import dev.bennett.codexmeter.UsagePace;
 import dev.bennett.codexmeter.UsageWindow;
 import java.util.concurrent.TimeUnit;
@@ -47,14 +46,25 @@ public class UsageWaveColorTest {
     }
 
     @Test
-    public void lightEstimateSharesCardTextAndWarningTrack() throws Exception {
+    public void lightCardHasReadableLabelsOnBothSidesOfTheWave() {
         assertPaceRole(0xFFF8DFD5);
     }
 
     @Test
     @Config(qualifiers = "zh-rCN-night-mdpi")
-    public void darkEstimateSharesCardTextAndWarningTrack() throws Exception {
+    public void darkCardHasReadableLabelsOnBothSidesOfTheWave() {
         assertPaceRole(0xFF492719);
+    }
+
+    @Test
+    public void narrowChineseCardSeparatesEstimateFromPercentage() {
+        assertNarrowEstimate();
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-mdpi")
+    public void narrowEnglishCardSeparatesEstimateFromPercentage() {
+        assertNarrowEstimate();
     }
 
     @Test
@@ -88,15 +98,45 @@ public class UsageWaveColorTest {
     }
 
     private static Bitmap render(UsageWaveView wave) {
-        wave.layout(0, 0, 360, 103);
-        Bitmap bitmap = Bitmap.createBitmap(360, 103, Bitmap.Config.ARGB_8888);
+        return render(wave, 360);
+    }
+
+    private static Bitmap render(UsageWaveView wave, int width) {
+        wave.layout(0, 0, width, 103);
+        Bitmap bitmap = Bitmap.createBitmap(width, 103, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         canvas.drawColor(Ui.cardColor(wave.getContext(), Ui.isDark(wave.getContext())));
         wave.draw(canvas);
         return bitmap;
     }
 
-    private static void assertPaceRole(int warningTrack) throws Exception {
+    private static void assertNarrowEstimate() {
+        Context context = themedContext();
+        long now = UsageCardFixtures.NOW;
+        UsageWindow window = UsageCardFixtures.window(7, TimeUnit.DAYS.toSeconds(30),
+                TimeUnit.HOURS.toMillis(27 * 24 + 17));
+        UsagePace.Assessment pace = UsagePace.assess(window, now, now, UsagePace.BALANCED);
+        assertTrue(pace.available);
+        UsageWaveView wave = new UsageWaveView(context);
+        wave.setUsage(context.getString(R.string.dashboard_section_monthly_title),
+                UsageFormat.reset(context, window,
+                WidgetOptions.RESET_RELATIVE, now, now),
+                UsageFormat.resetCountdown(context, window, now, now), pace, 93,
+                R.drawable.ic_ms_calendar_month, false);
+        // A 320dp screen leaves 300dp for the card after both page insets.
+        Bitmap bitmap = render(wave, 300);
+        int fill = bitmap.getPixel(1, 4);
+        for (int y = 67; y < 91; y++) {
+            for (int x = 221; x < 228; x++) {
+                assertEquals("Estimate must leave a gap before 93%", fill, bitmap.getPixel(x, y));
+            }
+        }
+        assertInk(bitmap, 23, 47, 94, 61, fill);
+        assertInk(bitmap, 23, 71, 94, 83, fill);
+        assertInk(bitmap, 235, 70, 270, 86, fill);
+    }
+
+    private static void assertPaceRole(int warningTrack) {
         Context context = themedContext();
         boolean dark = Ui.isDark(context);
         for (int used : new int[] {59, 60, 85}) {
@@ -106,24 +146,26 @@ public class UsageWaveColorTest {
                 UsageWaveView wave = wave(context, used, pace);
                 Bitmap bitmap = render(wave);
                 int track = enabled ? warningTrack : Ui.cardColor(context, dark);
-                int foreground = enabled ? (dark ? Color.WHITE : Color.BLACK)
-                        : Ui.mainText(context, dark);
                 assertEquals("Used region follows the original pace state", track,
                         bitmap.getPixel(359, 50));
-                for (String field : new String[] {"titlePaint", "resetPaint", "pacePaint",
-                        "percentPaint"}) {
-                    assertEquals("All quota labels share the original foreground", foreground,
-                            paintColor(wave, field));
-                }
+                int fill = bitmap.getPixel(1, 4);
+                assertInk(bitmap, 22, 15, 43, 35, fill);
+                assertInk(bitmap, 22, 48, 43, 61, fill);
+                assertInk(bitmap, 22, 71, 43, 83, fill);
+                assertInk(bitmap, 294, 15, 330, 48, track);
+                assertInk(bitmap, 288, 66, 336, 88, track);
                 bitmap.recycle();
             }
         }
     }
 
-    private static int paintColor(UsageWaveView wave, String name) throws Exception {
-        java.lang.reflect.Field field = UsageWaveView.class.getDeclaredField(name);
-        field.setAccessible(true);
-        return ((Paint) field.get(wave)).getColor();
+    private static void assertInk(Bitmap bitmap, int left, int top, int right, int bottom, int bg) {
+        for (int y = top; y < bottom; y++) {
+            for (int x = left; x < right; x++) {
+                if (ColorUtils.calculateContrast(bitmap.getPixel(x, y), bg) >= 4.5) return;
+            }
+        }
+        throw new AssertionError("No readable ink at " + left + ", " + top);
     }
 
     private static UsageWaveView wave(Context context, int used, UsagePace.Assessment pace) {

@@ -184,6 +184,12 @@ public final class ParserSelfTest {
                 sameRateFiveHour, now, now, UsagePace.BALANCED);
         check(sustainable.available && !sustainable.accelerated,
                 "same consumption rate lasts beyond a five-hour reset");
+        check(UsagePace.projectedUsedPercent(sustainable, now, 15, now + 4 * hour) == 75d,
+                "the projected line climbs at the observed rate until reset");
+        check(UsagePace.projectedUsedPercent(fast, now, 15, now + week) == 100d,
+                "predictions stop at exhaustion");
+        check(UsagePace.projectedUsedPercent(null, now, 15, now + hour) == 15d,
+                "missing forecast data never invents a rate");
 
         UsageWindow pausedWeekly = new UsageWindow(15, TimeUnit.DAYS.toSeconds(7), 0L,
                 (now + TimeUnit.DAYS.toMillis(3) + TimeUnit.HOURS.toMillis(12)) / 1000L);

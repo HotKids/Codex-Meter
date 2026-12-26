@@ -220,12 +220,15 @@ public final class RefreshScheduler {
         }
         try {
             long delayMillis = Math.max(MIN_RESET_DELAY_MS, nextResetMillis - now + RESET_GRACE_MS);
-            DiagnosticLog.info(app, "scheduler", "reset_refresh_requested",
-                    "delay_ms", delayMillis);
-            return submit(app, baseJob(app, RESET_JOB_ID, REASON_RESET)
-                    .setMinimumLatency(delayMillis)
-                    .setOverrideDeadline(delayMillis + DEADLINE_SLACK_MS)
-                    .build());
+            synchronized (SCHEDULE_LOCK) {
+                if (!SecureTokenStore.isSignedIn(app)) return false;
+                DiagnosticLog.info(app, "scheduler", "reset_refresh_requested",
+                        "delay_ms", delayMillis);
+                return submit(app, baseJob(app, RESET_JOB_ID, REASON_RESET)
+                        .setMinimumLatency(delayMillis)
+                        .setOverrideDeadline(delayMillis + DEADLINE_SLACK_MS)
+                        .build());
+            }
         } catch (RuntimeException e) {
             return failed(app, e);
         }
